@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>臭気管理システム</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #0d1117;
+      --surface: #161b27;
+      --surface2: #1c2333;
+      --border: #2a3148;
+      --text: #e0e6f0;
+      --muted: #5a6478;
+      --accent: #3d7fff;
+      --green: #22c55e;
+      --yellow: #eab308;
+      --orange: #f97316;
+      --red: #ef4444;
+      --purple: #a855f7;
+    }
+
+    body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg, #0d1117, #161b27);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .header-left { display: flex; align-items: center; gap: 14px; }
+    .header-icon { font-size: 30px; }
+    .header-title { font-size: 20px; font-weight: 700; color: #fff; }
+    .header-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .live-badge {
+      display: flex; align-items: center; gap: 6px;
+      background: #0a1f0a; border: 1px solid #22c55e;
+      padding: 5px 12px; border-radius: 20px; font-size: 12px; color: var(--green);
+    }
+    .dot { width: 8px; height: 8px; background: var(--green); border-radius: 50%; animation: blink 1.4s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    /* ── Tabs ── */
+    .tabs {
+      display: flex; gap: 0;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 0 28px;
+    }
+    .tab {
+      padding: 13px 20px; font-size: 13px; font-weight: 600;
+      color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+    }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .tab:hover:not(.active) { color: var(--text); }
+
+    /* ── Main ── */
+    .page { display: none; padding: 24px 28px; max-width: 1200px; margin: 0 auto; }
+    .page.active { display: block; }
+
+    /* ── Alert banner ── */
+    .alert-banner {
+      background: #1f0a0a; border: 1px solid var(--red);
+      border-radius: 10px; padding: 12px 18px;
+      display: none; align-items: center; gap: 12px;
+      margin-bottom: 20px; animation: shake 0.3s ease;
+    }
+    .alert-banner.show { display: flex; }
+    @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+    .alert-banner strong { color: var(--red); font-size: 14px; }
+    .alert-banner p { font-size: 13px; color: #fca5a5; margin-top: 2px; }
+
+    /* ── KPI strip ── */
+    .kpi-strip {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 12px; margin-bottom: 22px;
+    }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px 16px; text-align: center;
+    }
+    .kpi .num { font-size: 28px; font-weight: 800; color: #fff; }
+    .kpi .lbl { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .kpi.red .num { color: var(--red); }
+    .kpi.orange .num { color: var(--orange); }
+    .kpi.green .num { color: var(--green); }
+    .kpi.purple .num { color: var(--purple); }
+
+    /* ── Grid ── */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+
+    /* ── Area card ── */
+    .area-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px; position: relative;
+      transition: border-color 0.3s, box-shadow 0.3s;
+    }
+    .area-card.lvl-warn { border-color: var(--yellow); }
+    .area-card.lvl-high { border-color: var(--orange); box-shadow: 0 0 16px rgba(249,115,22,.15); }
+    .area-card.lvl-crit {
+      border-color: var(--red); box-shadow: 0 0 22px rgba(239,68,68,.2);
+      animation: crit-pulse 2s infinite;
+    }
+    @keyframes crit-pulse {
+      0%,100% { box-shadow: 0 0 22px rgba(239,68,68,.2); }
+      50% { box-shadow: 0 0 32px rgba(239,68,68,.4); }
+    }
+
+    .card-menu {
+      position: absolute; top: 12px; right: 12px;
+      display: flex; gap: 6px;
+    }
+    .icon-btn {
+      background: none; border: none; cursor: pointer;
+      font-size: 16px; color: var(--muted); padding: 2px 5px;
+      border-radius: 4px; transition: background 0.2s, color 0.2s;
+    }
+    .icon-btn:hover { background: var(--surface2); color: var(--text); }
+    .icon-btn.deodorize { color: var(--accent); }
+
+    .card-area-name { font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 2px; }
+    .card-location { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+
+    .odor-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    .bar-track { background: #0d1117; border-radius: 20px; height: 10px; overflow: hidden; margin-bottom: 12px; }
+    .bar-fill { height: 100%; border-radius: 20px; transition: width 1s ease, background 1s ease; }
+
+    .status-row { display: flex; align-items: center; justify-content: space-between; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700;
+    }
+    .badge-ok { background: #052e1a; color: var(--green); }
+    .badge-warn { background: #2d2200; color: var(--yellow); }
+    .badge-high { background: #2d1500; color: var(--orange); }
+    .badge-crit { background: #2d0000; color: var(--red); }
+
+    .last-clean { font-size: 11px; color: var(--muted); }
+
+    .card-footer {
+      margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; font-size: 11px; color: var(--muted);
+    }
+
+    /* ── Controls ── */
+    .controls { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+    .btn { padding: 9px 18px; border-radius: 8px; border: none; cursor: pointer; font-size: 13px; font-weight: 600; transition: all 0.2s; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: #2d6ee0; transform: translateY(-1px); }
+    .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: var(--border); }
+    .btn-danger { background: #1f0a0a; color: var(--red); border: 1px solid var(--red); }
+    .btn-danger:hover { background: var(--red); color: #fff; }
+
+    /* ── Modal ── */
+    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none; align-items: center; justify-content: center; z-index: 200; }
+    .overlay.show { display: flex; }
+    .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 26px; width: 380px; }
+    .modal h2 { font-size: 17px; color: #fff; margin-bottom: 18px; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    .form-group input, .form-group select, .form-group textarea {
+      width: 100%; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 7px; padding: 9px 11px; color: var(--text); font-size: 13px;
+      outline: none; transition: border-color 0.2s;
+    }
+    .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: var(--accent); }
+    .form-group textarea { resize: vertical; min-height: 70px; }
+    .modal-actions { display: flex; gap: 10px; margin-top: 18px; }
+
+    /* ── Log page ── */
+    .log-table { width: 100%; border-collapse: collapse; }
+    .log-table th, .log-table td { padding: 11px 14px; text-align: left; font-size: 13px; border-bottom: 1px solid var(--border); }
+    .log-table th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; background: var(--surface2); }
+    .log-table tr:hover td { background: var(--surface2); }
+    .log-level { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; }
+    .log-level.ok { background: #052e1a; color: var(--green); }
+    .log-level.warn { background: #2d2200; color: var(--yellow); }
+    .log-level.high { background: #2d1500; color: var(--orange); }
+    .log-level.crit { background: #2d0000; color: var(--red); }
+
+    .section-title { font-size: 14px; font-weight: 700; color: var(--muted); margin-bottom: 14px; letter-spacing: .05em; text-transform: uppercase; }
+
+    .odor-scale {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px; margin-bottom: 22px;
+    }
+    .odor-scale h3 { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+    .scale-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .scale-item {
+      flex: 1; min-width: 120px; padding: 10px 12px;
+      border-radius: 8px; border: 1px solid var(--border);
+    }
+    .scale-item .level-num { font-size: 18px; font-weight: 800; }
+    .scale-item .level-name { font-size: 12px; font-weight: 700; margin-top: 2px; }
+    .scale-item .level-desc { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .scale-item.s0 { background: #052e1a; } .scale-item.s0 .level-num, .scale-item.s0 .level-name { color: var(--green); }
+    .scale-item.s1 { background: #2d2200; } .scale-item.s1 .level-num, .scale-item.s1 .level-name { color: var(--yellow); }
+    .scale-item.s2 { background: #2d1500; } .scale-item.s2 .level-num, .scale-item.s2 .level-name { color: var(--orange); }
+    .scale-item.s3 { background: #2d0000; } .scale-item.s3 .level-num, .scale-item.s3 .level-name { color: var(--red); }
+
+    .empty-state { text-align: center; padding: 50px 20px; color: var(--muted); }
+    .empty-state .big { font-size: 52px; margin-bottom: 14px; }
+
+    /* ── Deodorize animation ── */
+    .spray-anim {
+      position: fixed; pointer-events: none; z-index: 999;
+      font-size: 28px; animation: spray 1.2s ease forwards;
+    }
+    @keyframes spray { 0%{opacity:1;transform:scale(1) translateY(0)} 100%{opacity:0;transform:scale(2) translateY(-60px)} }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <div class="header-icon">💨</div>
+    <div>
+      <div class="header-title">臭気管理システム</div>
+      <div class="header-sub">Odor Management System — 施設・衛生環境向け</div>
+    </div>
+  </div>
+  <div class="live-badge">
+    <div class="dot"></div>
+    <span id="live-time">--:--:--</span>
+  </div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('monitor')">📡 モニター</div>
+  <div class="tab" onclick="switchTab('log')">📋 対応ログ</div>
+  <div class="tab" onclick="switchTab('guide')">📖 臭気強度基準</div>
+</div>
+
+<!-- ======== MONITOR PAGE ======== -->
+<div class="page active" id="page-monitor">
+
+  <div class="alert-banner" id="alert-banner">
+    <div style="font-size:24px">🚨</div>
+    <div>
+      <strong>緊急：強烈な汚物臭を検知</strong>
+      <p id="alert-text">対象エリアを確認し、直ちに消臭・清掃を実施してください。</p>
+    </div>
+  </div>
+
+  <div class="kpi-strip" id="kpi-strip">
+    <div class="kpi"><div class="num" id="kpi-total">0</div><div class="lbl">監視エリア数</div></div>
+    <div class="kpi green"><div class="num" id="kpi-ok">0</div><div class="lbl">正常</div></div>
+    <div class="kpi orange"><div class="num" id="kpi-warn">0</div><div class="lbl">要注意</div></div>
+    <div class="kpi red"><div class="num" id="kpi-crit">0</div><div class="lbl">緊急対応</div></div>
+    <div class="kpi purple"><div class="num" id="kpi-log">0</div><div class="lbl">本日の対応回数</div></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-primary" onclick="openAddModal()">＋ エリアを追加</button>
+    <button class="btn btn-secondary" onclick="deodorizeAll()">🌬 全エリア消臭</button>
+    <button class="btn btn-danger" id="clear-all-btn" style="display:none" onclick="clearAll()">🗑 全削除</button>
+  </div>
+
+  <div class="grid" id="area-grid">
+    <div class="empty-state" id="empty-state">
+      <div class="big">🚽</div>
+      <p>エリアを追加して臭気監視を開始してください</p>
+    </div>
+  </div>
+
+</div>
+
+<!-- ======== LOG PAGE ======== -->
+<div class="page" id="page-log">
+  <div class="controls">
+    <button class="btn btn-danger" onclick="clearLog()">🗑 ログをクリア</button>
+  </div>
+  <div id="log-container">
+    <div class="empty-state"><div class="big">📋</div><p>対応ログがありません</p></div>
+  </div>
+</div>
+
+<!-- ======== GUIDE PAGE ======== -->
+<div class="page" id="page-guide">
+  <div class="odor-scale">
+    <h3>汚物臭 — 臭気強度レベル基準（6段階評価準拠）</h3>
+    <div class="scale-row">
+      <div class="scale-item s0">
+        <div class="level-num">0〜29</div>
+        <div class="level-name">✅ 無臭 / 正常</div>
+        <div class="level-desc">臭気なし。清潔な状態。</div>
+      </div>
+      <div class="scale-item s1">
+        <div class="level-num">30〜54</div>
+        <div class="level-name">⚠️ 微弱臭 / 注意</div>
+        <div class="level-desc">やっと感知できる弱い臭い。換気推奨。</div>
+      </div>
+      <div class="scale-item s2">
+        <div class="level-num">55〜74</div>
+        <div class="level-name">🟠 強い臭い / 要対応</div>
+        <div class="level-desc">明確に感知できる臭い。消臭・清掃を実施。</div>
+      </div>
+      <div class="scale-item s3">
+        <div class="level-num">75〜100</div>
+        <div class="level-name">🚨 強烈臭 / 緊急対応</div>
+        <div class="level-desc">我慢できないレベル。即時清掃・換気・消毒が必要。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-title">汚物臭の主な発生源と対策</div>
+  <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(260px,1fr)); gap:14px;">
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px">
+      <div style="font-size:22px;margin-bottom:8px">🚽</div>
+      <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:4px">トイレ・排泄物</div>
+      <div style="font-size:12px;color:var(--muted)">アンモニア・硫化水素が主成分。定期清掃と次亜塩素酸消毒が有効。</div>
+    </div>
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px">
+      <div style="font-size:22px;margin-bottom:8px">🏥</div>
+      <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:4px">介護・医療排泄物</div>
+      <div style="font-size:12px;color:var(--muted)">おむつ廃棄エリアや処置室。密封廃棄＋消臭剤散布が基本対策。</div>
+    </div>
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px">
+      <div style="font-size:22px;margin-bottom:8px">🗑️</div>
+      <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:4px">廃棄物保管場所</div>
+      <div style="font-size:12px;color:var(--muted)">ゴミ集積所・汚物保管室。換気の確保と密封保管が重要。</div>
+    </div>
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px">
+      <div style="font-size:22px;margin-bottom:8px">🚿</div>
+      <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:4px">浴室・排水口</div>
+      <div style="font-size:12px;color:var(--muted)">排水トラップの封水切れに注意。定期的な排水口洗浄が効果的。</div>
+    </div>
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px">
+      <div style="font-size:22px;margin-bottom:8px">🔧</div>
+      <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:4px">排水管・下水道</div>
+      <div style="font-size:12px;color:var(--muted)">逆流・詰まりによる下水臭。専門業者による定期点検が必要。</div>
+    </div>
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px">
+      <div style="font-size:22px;margin-bottom:8px">🌬️</div>
+      <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:4px">換気・空調システム</div>
+      <div style="font-size:12px;color:var(--muted)">フィルター汚染による臭い拡散に注意。定期清掃・交換を推奨。</div>
+    </div>
+  </div>
+</div>
+
+<!-- ======== ADD MODAL ======== -->
+<div class="overlay" id="add-modal">
+  <div class="modal">
+    <h2>📍 監視エリアを追加</h2>
+    <div class="form-group">
+      <label>エリア名</label>
+      <input type="text" id="area-name" placeholder="例：1階 多目的トイレ">
+    </div>
+    <div class="form-group">
+      <label>施設区分</label>
+      <select id="area-type">
+        <option value="トイレ" data-icon="🚽">トイレ</option>
+        <option value="おむつ廃棄場所" data-icon="🏥">おむつ廃棄場所</option>
+        <option value="汚物処理室" data-icon="⚗️">汚物処理室</option>
+        <option value="廃棄物保管場所" data-icon="🗑️">廃棄物保管場所</option>
+        <option value="浴室・脱衣所" data-icon="🚿">浴室・脱衣所</option>
+        <option value="排水溝・下水エリア" data-icon="🔧">排水溝・下水エリア</option>
+        <option value="廊下・共用部" data-icon="🚶">廊下・共用部</option>
+        <option value="屋外・敷地外周" data-icon="🌿">屋外・敷地外周</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>換気状況</label>
+      <select id="area-ventilation">
+        <option value="良好">良好（自然換気あり）</option>
+        <option value="普通">普通（換気扇あり）</option>
+        <option value="不良">不良（換気なし・密閉）</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>初期臭気レベル（0〜100）</label>
+      <input type="range" id="area-level" min="0" max="100" value="20" oninput="document.getElementById('level-val').textContent=this.value">
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">現在値: <span id="level-val">20</span></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" style="flex:1" onclick="addArea()">追加する</button>
+      <button class="btn btn-secondary" onclick="closeAddModal()">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======== DEODORIZE NOTE MODAL ======== -->
+<div class="overlay" id="note-modal">
+  <div class="modal">
+    <h2>🌬 消臭・対応記録</h2>
+    <div class="form-group">
+      <label>対応内容</label>
+      <select id="note-action">
+        <option>清掃・床洗浄</option>
+        <option>消臭剤散布</option>
+        <option>次亜塩素酸消毒</option>
+        <option>換気実施</option>
+        <option>おむつ・廃棄物撤去</option>
+        <option>排水口洗浄</option>
+        <option>専門業者対応依頼</option>
+        <option>その他</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>担当者</label>
+      <input type="text" id="note-staff" placeholder="担当者名（任意）">
+    </div>
+    <div class="form-group">
+      <label>備考</label>
+      <textarea id="note-memo" placeholder="状況・対応詳細など"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" style="flex:1" onclick="confirmDeodorize()">記録して消臭</button>
+      <button class="btn btn-secondary" onclick="closeNoteModal()">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const VENTILATION_RATE = { '良好': 0.6, '普通': 1.0, '不良': 1.7 };
+
+  let areas = JSON.parse(localStorage.getItem('odor-areas') || '[]');
+  let logs  = JSON.parse(localStorage.getItem('odor-logs')  || '[]');
+  let deodorizeTarget = null;
+
+  function save() {
+    localStorage.setItem('odor-areas', JSON.stringify(areas));
+    localStorage.setItem('odor-logs',  JSON.stringify(logs));
+  }
+
+  // ── Odor simulation ──
+  function calcLevel(area) {
+    const elapsed = (Date.now() - area.lastClean) / 3600000; // hours
+    const rate = VENTILATION_RATE[area.ventilation] || 1;
+    // 臭気は時間とともに上昇、換気が悪いほど速い
+    const natural = area.baseLevel + elapsed * rate * 4;
+    return Math.round(Math.min(natural, 100));
+  }
+
+  function getStatus(lvl) {
+    if (lvl < 30) return { label: '正常', cls: 'badge-ok',   cardCls: '',        color: 'var(--green)',  icon: '✅', logCls: 'ok' };
+    if (lvl < 55) return { label: '注意', cls: 'badge-warn', cardCls: 'lvl-warn', color: 'var(--yellow)', icon: '⚠️', logCls: 'warn' };
+    if (lvl < 75) return { label: '要対応', cls: 'badge-high', cardCls: 'lvl-high', color: 'var(--orange)', icon: '🟠', logCls: 'high' };
+    return            { label: '緊急対応', cls: 'badge-crit', cardCls: 'lvl-crit', color: 'var(--red)',    icon: '🚨', logCls: 'crit' };
+  }
+
+  function formatAge(ms) {
+    const m = Math.floor(ms / 60000);
+    const h = Math.floor(m / 60);
+    if (h > 0) return `${h}時間${m % 60}分前`;
+    return `${m}分前`;
+  }
+
+  // ── Render monitor ──
+  function render() {
+    document.getElementById('live-time').textContent = new Date().toLocaleTimeString('ja-JP');
+
+    const grid = document.getElementById('area-grid');
+    const empty = document.getElementById('empty-state');
+
+    if (areas.length === 0) {
+      grid.innerHTML = ''; grid.appendChild(empty);
+      empty.style.display = 'block';
+      document.getElementById('clear-all-btn').style.display = 'none';
+      document.getElementById('alert-banner').classList.remove('show');
+      updateKPI(0,0,0,0); return;
+    }
+
+    empty.style.display = 'none';
+    document.getElementById('clear-all-btn').style.display = 'inline-flex';
+
+    let okC=0, warnC=0, critC=0;
+    const critAreas = [];
+
+    const cards = areas.map(area => {
+      const lvl = calcLevel(area);
+      const st = getStatus(lvl);
+      if (lvl < 30) okC++; else if (lvl < 75) warnC++; else { critC++; critAreas.push(area.name); }
+
+      const typeIcon = area.icon || '📍';
+
+      return `
+        <div class="area-card ${st.cardCls}" id="area-${area.id}">
+          <div class="card-menu">
+            <button class="icon-btn deodorize" title="消臭対応" onclick="openNoteModal(${area.id})">🌬</button>
+            <button class="icon-btn" title="削除" onclick="deleteArea(${area.id})">✕</button>
+          </div>
+          <div style="font-size:30px;margin-bottom:6px">${typeIcon}</div>
+          <div class="card-area-name">${area.name}</div>
+          <div class="card-location">${area.type} ／ 換気: ${area.ventilation}</div>
+          <div class="odor-label">
+            <span>臭気レベル</span>
+            <span style="color:${st.color};font-weight:700">${lvl} <small>/ 100</small></span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:${lvl}%; background: linear-gradient(90deg, var(--green), ${st.color})"></div>
+          </div>
+          <div class="status-row">
+            <span class="badge ${st.cls}">${st.icon} ${st.label}</span>
+            <span class="last-clean">最終消臭: ${formatAge(Date.now() - area.lastClean)}</span>
+          </div>
+          <div class="card-footer">
+            <span>登録: ${new Date(area.addedAt).toLocaleDateString('ja-JP')}</span>
+            <span>消臭 ${area.deodorizeCount || 0} 回</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    grid.innerHTML = cards;
+    updateKPI(areas.length, okC, warnC, critC);
+
+    const banner = document.getElementById('alert-banner');
+    if (critAreas.length > 0) {
+      banner.classList.add('show');
+      document.getElementById('alert-text').textContent =
+        `【${critAreas.join('、')}】強烈な汚物臭を検知。直ちに消臭・清掃・換気を実施してください。`;
+    } else {
+      banner.classList.remove('show');
+    }
+
+    renderLog();
+  }
+
+  function updateKPI(total, ok, warn, crit) {
+    document.getElementById('kpi-total').textContent = total;
+    document.getElementById('kpi-ok').textContent = ok;
+    document.getElementById('kpi-warn').textContent = warn;
+    document.getElementById('kpi-crit').textContent = crit;
+    const today = new Date().toDateString();
+    document.getElementById('kpi-log').textContent = logs.filter(l => new Date(l.time).toDateString() === today).length;
+  }
+
+  // ── Render log ──
+  function renderLog() {
+    const el = document.getElementById('log-container');
+    if (logs.length === 0) {
+      el.innerHTML = '<div class="empty-state"><div class="big">📋</div><p>対応ログがありません</p></div>';
+      return;
+    }
+    const rows = [...logs].reverse().map(l => {
+      const st = getStatus(l.level);
+      return `
+        <tr>
+          <td>${new Date(l.time).toLocaleString('ja-JP')}</td>
+          <td>${l.area}</td>
+          <td><span class="log-level ${st.logCls}">${l.level}</span></td>
+          <td>${l.action}</td>
+          <td>${l.staff || '—'}</td>
+          <td style="color:var(--muted)">${l.memo || '—'}</td>
+        </tr>
+      `;
+    }).join('');
+    el.innerHTML = `
+      <table class="log-table">
+        <thead><tr>
+          <th>日時</th><th>エリア</th><th>臭気Lv</th><th>対応内容</th><th>担当者</th><th>備考</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
+  }
+
+  // ── Add area ──
+  function openAddModal() { document.getElementById('add-modal').classList.add('show'); }
+  function closeAddModal() { document.getElementById('add-modal').classList.remove('show'); }
+
+  function addArea() {
+    const name = document.getElementById('area-name').value.trim();
+    if (!name) { alert('エリア名を入力してください'); return; }
+    const sel = document.getElementById('area-type');
+    const opt = sel.options[sel.selectedIndex];
+    areas.push({
+      id: Date.now(),
+      name,
+      type: sel.value,
+      icon: opt.dataset.icon || '📍',
+      ventilation: document.getElementById('area-ventilation').value,
+      baseLevel: parseInt(document.getElementById('area-level').value),
+      lastClean: Date.now(),
+      addedAt: Date.now(),
+      deodorizeCount: 0
+    });
+    save(); render(); closeAddModal();
+    document.getElementById('area-name').value = '';
+  }
+
+  // ── Deodorize ──
+  function openNoteModal(id) {
+    deodorizeTarget = id;
+    document.getElementById('note-modal').classList.add('show');
+  }
+  function closeNoteModal() {
+    deodorizeTarget = null;
+    document.getElementById('note-modal').classList.remove('show');
+  }
+
+  function confirmDeodorize() {
+    const area = areas.find(a => a.id === deodorizeTarget);
+    if (!area) return;
+    const lvl = calcLevel(area);
+    logs.push({
+      time: Date.now(),
+      area: area.name,
+      level: lvl,
+      action: document.getElementById('note-action').value,
+      staff: document.getElementById('note-staff').value,
+      memo: document.getElementById('note-memo').value
+    });
+    area.lastClean = Date.now();
+    area.baseLevel = Math.max(0, area.baseLevel - 30);
+    area.deodorizeCount = (area.deodorizeCount || 0) + 1;
+    save(); render(); closeNoteModal();
+    sprayEffect();
+    document.getElementById('note-staff').value = '';
+    document.getElementById('note-memo').value = '';
+  }
+
+  function deodorizeAll() {
+    if (areas.length === 0) return;
+    areas.forEach(a => {
+      const lvl = calcLevel(a);
+      logs.push({ time: Date.now(), area: a.name, level: lvl, action: '全エリア一括消臭', staff: '', memo: '' });
+      a.lastClean = Date.now();
+      a.baseLevel = Math.max(0, a.baseLevel - 25);
+      a.deodorizeCount = (a.deodorizeCount || 0) + 1;
+    });
+    save(); render(); sprayEffect();
+  }
+
+  function deleteArea(id) {
+    areas = areas.filter(a => a.id !== id);
+    save(); render();
+  }
+
+  function clearAll() {
+    if (!confirm('すべてのエリアを削除しますか？')) return;
+    areas = []; save(); render();
+  }
+
+  function clearLog() {
+    if (!confirm('ログをすべて削除しますか？')) return;
+    logs = []; save(); renderLog();
+    updateKPI(areas.length,0,0,0);
+  }
+
+  // ── Spray animation ──
+  function sprayEffect() {
+    const el = document.createElement('div');
+    el.className = 'spray-anim';
+    el.textContent = '💨';
+    el.style.left = (Math.random() * 60 + 20) + 'vw';
+    el.style.top = (Math.random() * 40 + 30) + 'vh';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1300);
+  }
+
+  // ── Tab switch ──
+  function switchTab(name) {
+    document.querySelectorAll('.tab').forEach((t,i) => {
+      const names = ['monitor','log','guide'];
+      t.classList.toggle('active', names[i] === name);
+    });
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('page-' + name).classList.add('active');
+    if (name === 'log') renderLog();
+  }
+
+  // ── Overlays close on backdrop ──
+  document.querySelectorAll('.overlay').forEach(o => {
+    o.addEventListener('click', e => { if (e.target === o) { closeAddModal(); closeNoteModal(); } });
+  });
+
+  // ── Clock & auto-refresh ──
+  setInterval(render, 60000);
+  render();
+</script>
+</body>
+</html>
